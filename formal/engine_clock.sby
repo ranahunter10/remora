@@ -1,0 +1,39 @@
+# Run: sby -f formal/engine_clock.sby
+[tasks]
+bmc
+prove
+prove_force
+cover
+
+[options]
+multiclock on
+bmc: mode bmc
+bmc: depth 70
+prove: mode prove
+prove_force: mode prove
+cover: mode cover
+cover: depth 90
+
+[engines]
+bmc: smtbmc z3
+prove: abc pdr
+prove_force: abc pdr
+cover: smtbmc z3
+
+[script]
+prove_force: read -define WITH_FORCE
+read -formal engine_clock_props.v engine_clock.v cell_and2.v cell_or2.v cell_xor2.v cell_latch_low.v cell_latch_high.v sync2.v reset_sync.v cdc_wire.v
+prep -top engine_clock_props
+
+[files]
+formal/engine_clock_props.v
+src/engine_clock.v
+src/cell_and2.v
+src/cell_or2.v
+src/cell_xor2.v
+src/cell_latch_low.v
+src/cell_latch_high.v
+src/cells.vh
+src/sync2.v
+src/reset_sync.v
+src/cdc_wire.v
