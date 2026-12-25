@@ -78,7 +78,8 @@ module engine_clock #(
     reg        pin_en_q, pin_en_d;
     reg  [2:0] force_q;
     wire       pin_open;                 // the pin's gate, as it really is
-    wire       pin_open_sync;
+    wire       pin_busy;                 // open, or a request still on its way to it
+    wire       pin_busy_sync;
     wire       want_pin;
     wire       change;
 
@@ -103,10 +104,13 @@ module engine_clock #(
                 end
             end
             ST_CLOSE: begin
-                // seven clocks cover the gates and the synchroniser behind pin_open_sync
-                if (wait_q != 3'd7) begin
+                // seven quiet clocks in a row: longer than the synchroniser, and a
+                // glitch on pin_busy as its two flops change cannot fake that
+                if (pin_busy_sync) begin
+                    wait_d = 3'd0;
+                end else if (wait_q != 3'd7) begin
                     wait_d = wait_q + 3'd1;
-                end else if (!pin_open_sync) begin
+                end else begin
                     on_pin_d = want_pin;
                     exec_d   = want_exec_i & !force_i;
                     wait_d   = 3'd0;
@@ -194,6 +198,7 @@ module engine_clock #(
             end
 
             assign pin_open = framed_i ? framed_open : free_q[1];
+            assign pin_busy = framed_i ? framed_open : (free_q != 2'b00);
 
             // opens when the pin's clock is low, closes as soon as pin_open falls
             cell_latch_low u_pin_latch (
@@ -210,13 +215,14 @@ module engine_clock #(
         end else begin : g_no_pin
             wire _unused = &{pin_clk_i, idle_i, invert_i, framed_i, pin_en_q, force_q[2], 1'b0};
             assign pin_open  = 1'b0;
+            assign pin_busy  = 1'b0;
             assign eng_clk_o = chip_clk_gated;
         end
     endgenerate
 
-    wire pin_open_x;
-    cdc_wire u_cdc_open  (.d_i(pin_open), .q_o(pin_open_x));
-    sync2    u_open_sync (.clk_i(clk_i), .rst_ni(rst_ni), .d_i(pin_open_x), .q_o(pin_open_sync));
+    wire pin_busy_x;
+    cdc_wire u_cdc_busy  (.d_i(pin_busy), .q_o(pin_busy_x));
+    sync2    u_busy_sync (.clk_i(clk_i), .rst_ni(rst_ni), .d_i(pin_busy_x), .q_o(pin_busy_sync));
 
     // ------------------------------------------------------------------------
     // Engine reset: at once on reset or force, released only on the chip clock
