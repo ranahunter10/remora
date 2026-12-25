@@ -22,6 +22,7 @@ module engine_clock_props (
     always @(posedge gclk) if (age != 3'd7) age <= age + 3'd1;
     wire rst_n = (age >= 3'd3);
 
+    wire dut_forced;
     wire on_pin, exec, busy, eng_clk, eng_rst_n, chip_gate, pin_gate, pin_open;
 
     // ---- history, one step back -------------------------------------------
@@ -72,7 +73,7 @@ module engine_clock_props (
         .invert_i(invert), .framed_i(framed), .want_pin_i(want_pin),
         .want_exec_i(want_exec), .force_i(force_req), .on_pin_o(on_pin),
         .exec_o(exec), .busy_o(busy), .eng_clk_o(eng_clk), .eng_rst_no(eng_rst_n),
-        .f_chip_gate_o(chip_gate), .f_pin_gate_o(pin_gate), .f_pin_open_o(pin_open)
+        .f_chip_gate_o(chip_gate), .f_pin_gate_o(pin_gate), .f_pin_open_o(pin_open), .f_forced_o(dut_forced)
     );
 
     // ---- the claims --------------------------------------------------------
@@ -83,6 +84,8 @@ module engine_clock_props (
 `else
         if (eng_ch) a_no_short_pulse: assert (eng_age >= MIN);
 `endif
+        // an engine that runs its program is out of reset, unless it was just forced
+        if (exec && !dut_forced) a_ready: assert (eng_rst_n);
         a_one_source: assert (!(chip_gate && pin_gate));
         // the mode moves only while the engine's clock is low and both gates are shut
         if (exec != exec_p || on_pin != on_pin_p)

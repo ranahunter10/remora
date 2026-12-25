@@ -29,8 +29,10 @@
 // Contract    :
 //   Invariant  : outside reset and force, no high or low phase of eng_clk_o is
 //                shorter than the shortest phase of the two source clocks
-//   Force      : force_i closes the pin's gate at once, even if the pin's clock
-//                has stopped. The engine is held in reset while it happens.
+//   Force      : force_i closes the pin's gate even if the pin's clock has stopped.
+//                The engine goes into reset first, and stays there until force_i is
+//                low again and it runs on the chip clock.
+//   Ready      : exec_o is 1 only while the engine is out of reset, or being forced
 //   Reset      : chip clock selected, engine parked (exec_o = 0)
 //
 // Clocking    : clk_i runs the control. pin_clk_i has no relation to it.
@@ -62,11 +64,13 @@ module engine_clock #(
     output wire f_chip_gate_o,   // for the proofs only
     output wire f_pin_gate_o,
     output wire f_pin_open_o,
+    output wire f_forced_o,
 `endif
     output wire eng_rst_no       // released only while on the chip clock
 );
 
-    localparam [1:0] ST_RUN   = 2'd0;    // one gate open (or the pin's gate about to open)
+    localparam [1:0] ST_BOOT  = 2'd0;    // chip clock on; lets the engine's reset finish
+    localparam [1:0] ST_RUN   = 2'd3;    // one gate open (or the pin's gate about to open)
     localparam [1:0] ST_CLOSE = 2'd1;    // both gates told to close
     localparam [1:0] ST_OPEN  = 2'd2;    // new mode set, both gates still closed
 
@@ -76,15 +80,18 @@ module engine_clock #(
     reg        exec_q, exec_d;
     reg        chip_en_q, chip_en_d;
     reg        pin_en_q, pin_en_d;
-    reg  [2:0] force_q;
+    reg        forced_q, forced_d;       // remembers force_i until the engine is safe again
+    reg        kill_q, kill_d;
     wire       pin_open;                 // the pin's gate, as it really is
     wire       pin_busy;                 // open, or a request still on its way to it
     wire       pin_busy_sync;
     wire       want_pin;
+    wire       want_exec;
     wire       change;
 
-    assign want_pin = want_pin_i & !force_i & (PIN_CLOCK != 0);
-    assign change   = (want_pin != on_pin_q) || ((want_exec_i & !force_i) != exec_q);
+    assign want_pin  = want_pin_i & !forced_q & (PIN_CLOCK != 0);
+    assign want_exec = want_exec_i & !forced_q;
+    assign change    = (want_pin != on_pin_q) || (want_exec != exec_q) || forced_q;
 
     // p_next: close, wait, switch, wait, open
     always @(*) begin
@@ -94,7 +101,19 @@ module engine_clock #(
         exec_d    = exec_q;
         chip_en_d = chip_en_q;
         pin_en_d  = pin_en_q;
+        forced_d  = forced_q | force_i;
+        kill_d    = 1'b0;
         case (state_q)
+            ST_BOOT: begin
+                wait_d = wait_q + 3'd1;
+                if (force_i) begin
+                    wait_d = 3'd0;
+                end else if (wait_q == 3'd2) begin
+                    forced_d = 1'b0;                  // the engine's reset may now end
+                end else if (wait_q == 3'd7) begin
+                    state_d = ST_RUN;
+                end
+            end
             ST_RUN: begin
                 if (change) begin
                     chip_en_d = 1'b0;
@@ -106,23 +125,28 @@ module engine_clock #(
             ST_CLOSE: begin
                 // seven quiet clocks in a row: longer than the synchroniser, and a
                 // glitch on pin_busy as its two flops change cannot fake that
+                kill_d = forced_q;
                 if (pin_busy_sync) begin
                     wait_d = 3'd0;
                 end else if (wait_q != 3'd7) begin
                     wait_d = wait_q + 3'd1;
                 end else begin
                     on_pin_d = want_pin;
-                    exec_d   = want_exec_i & !force_i;
+                    exec_d   = want_exec;
                     wait_d   = 3'd0;
                     state_d  = ST_OPEN;
                 end
             end
             ST_OPEN: begin
                 wait_d = wait_q + 3'd1;
-                if (wait_q == 3'd3) begin
+                if (forced_q && (on_pin_q || exec_q)) begin
+                    wait_d  = 3'd0;                   // forced just now: undo this mode first
+                    state_d = ST_CLOSE;
+                end else if (wait_q == 3'd3) begin
+                    wait_d    = 3'd0;
                     chip_en_d = !on_pin_q;
                     pin_en_d  = on_pin_q;
-                    state_d   = ST_RUN;
+                    state_d   = forced_q ? ST_BOOT : ST_RUN;
                 end
             end
             default: begin
@@ -134,13 +158,14 @@ module engine_clock #(
     // p_reg: control state, on the chip clock
     always @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
-            state_q   <= ST_RUN;
+            state_q   <= ST_BOOT;
             wait_q    <= 3'd0;
             on_pin_q  <= 1'b0;
             exec_q    <= 1'b0;
             chip_en_q <= 1'b1;
             pin_en_q  <= 1'b0;
-            force_q   <= 3'b000;
+            forced_q  <= 1'b0;
+            kill_q    <= 1'b0;
         end else begin
             state_q   <= state_d;
             wait_q    <= wait_d;
@@ -148,7 +173,8 @@ module engine_clock #(
             exec_q    <= exec_d;
             chip_en_q <= chip_en_d;
             pin_en_q  <= pin_en_d;
-            force_q   <= {force_q[1:0], force_i};
+            forced_q  <= forced_d;
+            kill_q    <= kill_d;
         end
     end
 
@@ -174,7 +200,7 @@ module engine_clock #(
             wire      pin_clk_gated;
             wire      pin_en_x;
 
-            assign kill_n = rst_ni & !force_q[2];
+            assign kill_n = rst_ni & !kill_q;
 
             cdc_wire u_cdc_pin_en (.d_i(pin_en_q), .q_o(pin_en_x));
 
@@ -213,7 +239,7 @@ module engine_clock #(
             assign f_pin_gate_o = pin_gate;
 `endif
         end else begin : g_no_pin
-            wire _unused = &{pin_clk_i, idle_i, invert_i, framed_i, pin_en_q, force_q[2], 1'b0};
+            wire _unused = &{pin_clk_i, idle_i, invert_i, framed_i, pin_en_q, kill_q, 1'b0};
             assign pin_open  = 1'b0;
             assign pin_busy  = 1'b0;
             assign eng_clk_o = chip_clk_gated;
@@ -229,13 +255,14 @@ module engine_clock #(
     // ------------------------------------------------------------------------
     reset_sync u_eng_reset (
         .clk_i  (eng_clk_o),
-        .rst_ni (rst_ni & !force_q[0]),
+        .rst_ni (rst_ni & !forced_q),
         .rst_no (eng_rst_no)
     );
 
 `ifdef FORMAL
     assign f_chip_gate_o = chip_gate;
     assign f_pin_open_o  = pin_open;
+    assign f_forced_o    = forced_q;
 `endif
 
     assign on_pin_o = on_pin_q;

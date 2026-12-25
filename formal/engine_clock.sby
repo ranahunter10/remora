@@ -7,13 +7,14 @@ cover
 
 [options]
 multiclock on
-aigsmt yices
 bmc: mode bmc
 bmc: depth 70
 prove: mode prove
+prove: aigsmt yices
 prove_force: mode prove
+prove_force: aigsmt yices
 cover: mode cover
-cover: depth 90
+cover: depth 165
 
 [engines]
 bmc: smtbmc yices
