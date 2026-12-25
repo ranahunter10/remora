@@ -36,34 +36,34 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: "a[0]"
-  ui[1]: "a[1]"
-  ui[2]: "a[2]"
-  ui[3]: "a[3]"
-  ui[4]: "a[4]"
-  ui[5]: "a[5]"
-  ui[6]: "a[6]"
-  ui[7]: "a[7]"
+  ui[0]: "host chip select (active low)"
+  ui[1]: "host clock"
+  ui[2]: "host data in"
+  ui[3]: ""
+  ui[4]: "pin clock (SCK, TCK, REF_CLK)"
+  ui[5]: "chip select, TMS or data valid"
+  ui[6]: "data in 0"
+  ui[7]: "data in 1"
 
   # Outputs
-  uo[0]: "sum[0]"
-  uo[1]: "sum[1]"
-  uo[2]: "sum[2]"
-  uo[3]: "sum[3]"
-  uo[4]: "sum[4]"
-  uo[5]: "sum[5]"
-  uo[6]: "sum[6]"
-  uo[7]: "sum[7]"
+  uo[0]: "frame report toggle"
+  uo[1]: "engine running"
+  uo[2]: "engine on the pin clock"
+  uo[3]: "host data out"
+  uo[4]: ""
+  uo[5]: ""
+  uo[6]: ""
+  uo[7]: ""
 
   # Bidirectional pins
-  uio[0]: "b[0]"
-  uio[1]: "b[1]"
-  uio[2]: "b[2]"
-  uio[3]: "b[3]"
-  uio[4]: "b[4]"
-  uio[5]: "b[5]"
-  uio[6]: "b[6]"
-  uio[7]: "b[7]"
+  uio[0]: "data out (MISO, TDO)"
+  uio[1]: ""
+  uio[2]: ""
+  uio[3]: ""
+  uio[4]: ""
+  uio[5]: ""
+  uio[6]: ""
+  uio[7]: ""
 
 # Do not change!
 yaml_version: 6

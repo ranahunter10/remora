@@ -1,7 +1,10 @@
 name: gds
 
+# A full layout takes an hour or more, so it runs on main, on layout-* tags, and by hand.
 on:
   push:
+    branches: [main]
+    tags: ['layout-*']
   workflow_dispatch:
 
 jobs:
@@ -39,6 +42,7 @@ jobs:
 
   viewer:
     needs: gds
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     permissions:
       pages: write # to deploy to Pages
