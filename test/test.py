@@ -241,3 +241,32 @@ async def ethernet_receive_on_ref_clk(dut):
     if part:
         words[ptr // 4] >>= 32 - 2 * part
     assert b"".join(w.to_bytes(4, "little") for w in words)[:count] == sent
+
+
+@cocotb.test()
+async def host_ignores_frames_of_the_wrong_length(dut):
+    """Only a frame of exactly 48 bits may do anything. Worst case on purpose: each bad frame
+    leaves a perfectly good "write data" command in the shift register."""
+    pins, host = await start(dut)
+    await host.load(2, [0x12345678])
+    good = 2 << 40 | 0xFFFFFFFF                           # write 0xFFFFFFFF to data word 0
+
+    async def send(value, bits):
+        pins.put(hcs=0)
+        await ps(host.half)
+        for k in range(bits):
+            pins.put(hmosi=(value >> (bits - 1 - k)) & 1)
+            await ps(host.half)
+            pins.put(hsck=1)
+            await ps(host.half)
+            pins.put(hsck=0)
+        await ps(host.half)
+        pins.put(hcs=1)
+        await ps(2 * host.half)
+
+    for bits in (0, 1, 7, 16, 40, 47, 49, 56, 63, 64, 96, 112):
+        await host.frame(0, 0, good >> bits if bits < 48 else 0)      # what is left from before
+        await send(good & ((1 << bits) - 1), bits)
+        assert await host.read(0) == 0x12345678, f"a frame of {bits} bits was obeyed"
+    await send(good, 48)
+    assert await host.read(0) == 0xFFFFFFFF
