@@ -112,6 +112,7 @@ module engine_core #(
     reg  [4:0]       isr_n_q, isr_n_d;         // input bits (or pairs) since the last word
     reg  [2:0]       osr_n_q, osr_n_d;         // bits already sent of this byte
     reg  [2:0]       crc_n_q, crc_n_d;         // bits (or pairs) since the last whole byte
+    reg              crc_byte_q, crc_byte_d;   // crc_q holds a whole number of bytes, not yet judged
     reg              crc_ok_q, crc_ok_d;
     reg              done_q;
     reg  [PTR_W-1:0] done_ptr_q;
@@ -211,17 +212,20 @@ module engine_core #(
     wire [31:0] crc_1 = {1'b0, crc_q[31:1]} ^ (cfg_poly_i & {32{crc_q[0] ^ data_i[0]}});
     wire [31:0] crc_2 = {1'b0, crc_1[31:1]} ^ (cfg_poly_i & {32{crc_1[0] ^ data_i[1]}});
 
-    // p_crc: judged only when a whole byte has arrived
+    // p_crc: judged only when a whole byte has arrived, and one edge later. The path from
+    // the pins through two CRC steps and a 32-bit compare is too long for one 50 MHz clock.
+    // So the report at the end of a frame must come at least 2 edges after its last bit.
     always @(*) begin
-        crc_d    = 32'hFFFF_FFFF;
-        crc_n_d  = 3'd0;
-        crc_ok_d = crc_ok_q;
+        crc_d      = 32'hFFFF_FFFF;
+        crc_n_d    = 3'd0;
+        crc_byte_d = 1'b0;
+        crc_ok_d   = crc_byte_q ? (crc_q == cfg_residue_i) : crc_ok_q;
         if (ir_crc) begin
             crc_d   = cfg_two_bit_i ? crc_2 : crc_1;
             crc_n_d = crc_n_q + 3'd1;
             if (cfg_two_bit_i ? (crc_n_q[1:0] == 2'd3) : (crc_n_q == 3'd7)) begin
-                crc_n_d  = 3'd0;
-                crc_ok_d = (crc_d == cfg_residue_i);
+                crc_n_d    = 3'd0;
+                crc_byte_d = 1'b1;
             end
         end
     end
@@ -295,6 +299,7 @@ module engine_core #(
             isr_n_q     <= 5'd0;
             osr_n_q     <= 3'd0;
             crc_n_q     <= 3'd0;
+            crc_byte_q  <= 1'b0;
             crc_ok_q    <= 1'b0;
             done_q      <= 1'b0;
             done_ptr_q  <= {PTR_W{1'b0}};
@@ -309,6 +314,7 @@ module engine_core #(
             isr_n_q     <= isr_n_d;
             osr_n_q     <= osr_n_d;
             crc_n_q     <= crc_n_d;
+            crc_byte_q  <= crc_byte_d;
             crc_ok_q    <= crc_ok_d;
             if (ir_flag == 2'd1) begin
                 done_q      <= !done_q;

@@ -21,6 +21,24 @@ jobs:
         with:
           pdk: ihp-sg13cmos5l # or ihp-sg13g2
 
+      # The details end up in the log, where they can be read without a download
+      - name: Timing and size details
+        if: always()
+        run: |
+          cd runs/wokwi || exit 0
+          for d in *-openroad-stapostpnr; do
+            cat $d/summary.rpt
+            for c in $d/nom_*; do echo "=== $c"; cat $c/violator_list.rpt | head -40; head -120 $c/max.rpt; head -60 $c/min.rpt; done
+          done
+          python3 - <<'PY'
+          import glob, json
+          for f in sorted(glob.glob('*/state_out.json'))[-1:]:
+              m = json.load(open(f))['metrics']
+              for k in sorted(m):
+                  if any(w in k for w in ('violat', 'utilization', 'instance__count', 'wirelength', 'setup__ws', 'hold__ws', 'skew', 'antenna', 'lvs', 'drc')):
+                      print(k, m[k])
+          PY
+
   precheck:
     needs: gds
     runs-on: ubuntu-26.04

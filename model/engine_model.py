@@ -114,7 +114,7 @@ class Engine:
         r = random.getrandbits
         self.ir, self.isr, self.osr, self.rdata = r(32), r(32), r(32), r(32)
         self.cnt, self.ptr, self.osr_n, self.isr_n = r(8), r(24), r(3), r(4)
-        self.crc, self.crc_ok, self.crc_n = r(32), False, r(2)
+        self.crc, self.crc_ok, self.crc_n, self.crc_byte = r(32), False, r(2), False
         self.tx, self.oe, self.edges = 0, 0, 0
         self.done = []                             # what the host is told at each frame end
         self.at = None                             # address of the current instruction (for checks)
@@ -197,15 +197,18 @@ class Engine:
             assert i.cond == "always"              # b is free only then
             self.cnt = i.b
 
-        # checksum: any 32-bit reflected polynomial, `bits` bits per edge
+        # checksum: any 32-bit reflected polynomial, `bits` bits per edge. Judged on whole
+        # bytes only, and one edge late: the chip cannot do both in one 50 MHz clock.
+        if old["crc_byte"]:
+            self.crc_ok = old["crc"] == 0xDEBB20E3
+        self.crc_byte = False
         if i.crc:
             c = old["crc"]
             for n in range(self.bits):
                 c = (c >> 1) ^ (0xEDB88320 if (c ^ (data >> n)) & 1 else 0)
             self.crc = c
             self.crc_n = (old["crc_n"] + 1) % (8 // self.bits)
-            if self.crc_n == 0:                    # judged on whole bytes only
-                self.crc_ok = c == 0xDEBB20E3
+            self.crc_byte = self.crc_n == 0
         else:
             self.crc, self.crc_n = 0xFFFFFFFF, 0
 
