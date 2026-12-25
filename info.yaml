@@ -19,6 +19,18 @@ project:
   source_files:
     - "tt_um_ranahunter10_remora.v"
     - "reset_sync.v"
+    - "sync2.v"
+    - "cdc_wire.v"
+    - "cell_and2.v"
+    - "cell_or2.v"
+    - "cell_xor2.v"
+    - "cell_latch_low.v"
+    - "cell_latch_high.v"
+    - "engine_clock.v"
+    - "engine_core.v"
+    - "spike_host.v"
+    - "sram_256x32.v"
+    - "sram_bb.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).

@@ -6,7 +6,12 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = tt_um_ranahunter10_remora.v reset_sync.v
+PROJECT_SOURCES = tt_um_ranahunter10_remora.v reset_sync.v sync2.v cdc_wire.v cell_and2.v cell_or2.v cell_xor2.v cell_latch_low.v cell_latch_high.v engine_clock.v engine_core.v spike_host.v sram_256x32.v sram_bb.v
+
+# IHP's own model of the memory macro, for RTL and gate-level simulation. SIM also
+# skips the empty declaration in src/sram_bb.v.
+VERILOG_SOURCES += $(PWD)/sram_model/RM_IHPSG13_1P_256x32_c2_bm_bist.v $(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
+COMPILE_ARGS += -DFUNCTIONAL -DSIM
 
 ifneq ($(GATES),yes)
 
@@ -19,8 +24,6 @@ else
 # Gate level simulation:
 SIM_BUILD				= sim_build/gl
 COMPILE_ARGS    += -DGL_TEST
-COMPILE_ARGS    += -DFUNCTIONAL
-COMPILE_ARGS    += -DSIM
 # Cell models for the PDK in $(PDK) (ihp-sg13cmos5l or ihp-sg13g2), e.g. sg13cmos5l_stdcell.v
 PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
